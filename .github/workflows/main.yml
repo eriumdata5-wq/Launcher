@@ -32,8 +32,7 @@ jobs:
           packages: ''
 
       - name: Accept Android SDK licenses
-        run: |
-          yes | sdkmanager --licenses
+        run: yes | sdkmanager --licenses
 
       - name: Install Android SDK packages
         run: |
@@ -42,12 +41,12 @@ jobs:
             "platforms;android-36" \
             "build-tools;35.0.0"
 
-      - name: Set up Gradle 8.11.1
+      - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.11.1'
 
-      - name: Extract Android project ZIP
+      - name: Extract Android project
         shell: bash
         run: |
           mkdir -p extracted
@@ -55,11 +54,10 @@ jobs:
           ZIP_FILE=$(find . -maxdepth 2 -type f -iname "*.zip" | head -n 1)
 
           if [ -z "$ZIP_FILE" ]; then
-            echo "ERROR: Android project ZIP not found!"
+            echo "Android project ZIP not found!"
             exit 1
           fi
 
-          echo "Using ZIP: $ZIP_FILE"
           unzip -q "$ZIP_FILE" -d extracted
 
           PROJECT_DIR=$(find extracted -type f \
@@ -67,13 +65,17 @@ jobs:
             -print -quit | sed 's|/app/build.gradle.kts$||')
 
           if [ -z "$PROJECT_DIR" ]; then
-            echo "ERROR: Android project not found!"
+            echo "Android project not found!"
             exit 1
           fi
 
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
 
-      - name: Build debug APK
+      - name: Verify BuildConfig setting
+        run: |
+          grep -n -A3 "buildFeatures" "$PROJECT_DIR/app/build.gradle.kts"
+
+      - name: Build APK
         run: |
           gradle --no-daemon --stacktrace \
             -p "$PROJECT_DIR" \
