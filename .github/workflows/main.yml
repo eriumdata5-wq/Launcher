@@ -1,37 +1,44 @@
+
 name: Build Android APK
 
 on:
   workflow_dispatch:
   push:
-    paths:
-      - '*.zip'
-      - '.github/workflows/**'
+
+permissions:
+  contents: read
 
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
 
-      - name: Extract project
+      - name: Find Android project
         run: |
-          ZIP_FILE=$(find . -maxdepth 1 -iname '*.zip' | head -n 1)
-          test -n "$ZIP_FILE" || exit 1
-          mkdir project
-          unzip -q "$ZIP_FILE" -d project
-          WRAPPER=$(find project -name gradlew | head -n 1)
-          test -n "$WRAPPER" || exit 1
+          WRAPPER=$(find . -type f -name gradlew -print -quit)
+          if [ -z "$WRAPPER" ]; then
+            ZIP=$(find . -type f -iname '*.zip' -print -quit)
+            if [ -z "$ZIP" ]; then
+              echo "Android project not found"
+              exit 1
+            fi
+            mkdir extracted
+            unzip -q "$ZIP" -d extracted
+            WRAPPER=$(find extracted -type f -name gradlew -print -quit)
+          fi
+          if [ -z "$WRAPPER" ]; then
+            echo "Gradle wrapper not found"
+            exit 1
+          fi
           echo "PROJECT_DIR=$(dirname "$WRAPPER")" >> "$GITHUB_ENV"
 
-      - name: Setup Java
-        uses: actions/setup-java@v4
+      - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
 
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
+      - uses: android-actions/setup-android@v3
 
       - name: Build APK
         run: |
@@ -39,8 +46,7 @@ jobs:
           chmod +x gradlew
           ./gradlew assembleDebug
 
-      - name: Upload APK
-        uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v4
         with:
           name: iOS5-Launcher-APK
           path: ${{ env.PROJECT_DIR }}/app/build/outputs/apk/debug/*.apk
