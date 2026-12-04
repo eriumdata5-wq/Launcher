@@ -25,13 +25,22 @@ jobs:
           java-version: '17'
 
       - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
+        uses: android-actions/setup-android@v4
+        with:
+          accept-android-sdk-licenses: 'true'
+          log-accepted-android-sdk-licenses: 'false'
+          packages: ''
+
+      - name: Accept Android SDK licenses
+        run: |
+          yes | sdkmanager --licenses
 
       - name: Install Android SDK packages
         run: |
-          sdkmanager "platform-tools"
-          sdkmanager "platforms;android-36"
-          sdkmanager "build-tools;35.0.0"
+          sdkmanager \
+            "platform-tools" \
+            "platforms;android-36" \
+            "build-tools;35.0.0"
 
       - name: Set up Gradle 8.11.1
         uses: gradle/actions/setup-gradle@v4
@@ -53,11 +62,12 @@ jobs:
           echo "Using ZIP: $ZIP_FILE"
           unzip -q "$ZIP_FILE" -d extracted
 
-          PROJECT_DIR=$(find extracted -type f -path "*/app/build.gradle.kts" \
+          PROJECT_DIR=$(find extracted -type f \
+            -path "*/app/build.gradle.kts" \
             -print -quit | sed 's|/app/build.gradle.kts$||')
 
           if [ -z "$PROJECT_DIR" ]; then
-            echo "ERROR: Android project folder not found!"
+            echo "ERROR: Android project not found!"
             exit 1
           fi
 
