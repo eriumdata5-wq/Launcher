@@ -29,6 +29,7 @@ jobs:
           fi
 
           if [ -n "$ZIP_FILE" ]; then
+            echo "Extracting: $ZIP_FILE"
             unzip -oq "$ZIP_FILE" -d extracted
           else
             mkdir -p extracted/repository
@@ -42,7 +43,7 @@ jobs:
           SETTINGS_FILE=$(find extracted -type f \( -name settings.gradle -o -name settings.gradle.kts \) -print -quit)
 
           if [ -z "$SETTINGS_FILE" ]; then
-            echo "ERROR: Android project not found."
+            echo "ERROR: Android project not found"
             find extracted -maxdepth 5 -type f
             exit 1
           fi
@@ -50,7 +51,7 @@ jobs:
           PROJECT_DIR=$(dirname "$SETTINGS_FILE")
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
 
-          echo "Project found: $PROJECT_DIR"
+          echo "Android project: $PROJECT_DIR"
 
       - name: Set up Java
         uses: actions/setup-java@v4
@@ -60,6 +61,8 @@ jobs:
 
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
+        with:
+          packages: ''
 
       - name: Accept Android SDK licenses
         shell: bash
@@ -67,15 +70,19 @@ jobs:
           yes | sdkmanager --licenses || true
 
       - name: Install Android SDK packages
+        shell: bash
         run: |
-          sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+          sdkmanager \
+            "platform-tools" \
+            "platforms;android-35" \
+            "build-tools;35.0.0"
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
 
-      - name: Build APK
+      - name: Build Android APK
         shell: bash
         run: |
           set -e
@@ -95,4 +102,5 @@ jobs:
           path: |
             ${{ env.PROJECT_DIR }}/**/build/outputs/apk/debug/*.apk
           if-no-files-found: error
+          retention-days: 7
           
