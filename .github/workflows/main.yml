@@ -10,8 +10,17 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - name: Unzip project
-        run: unzip -q "iOS5_Android_Launcher_Project(1).zip" -d src
+        with:
+          fetch-depth: 0
+          filter: blob:none
+      - name: Unzip newest ZIP and find project
+        run: |
+          ZIP=$(git -c core.quotePath=false log --no-renames --diff-filter=AM --name-only --pretty=format: -- '*.zip' | while IFS= read -r f; do if [ -f "$f" ]; then echo "$f"; break; fi; done)
+          echo "ZIP: $ZIP"
+          unzip -q "$ZIP" -d src
+          SETTINGS=$(find src -name 'settings.gradle*' -not -path '*/__MACOSX/*' | head -n 1)
+          if [ -z "$SETTINGS" ]; then echo "settings.gradle not found"; find src -maxdepth 3; exit 1; fi
+          echo "DIR=$(dirname "$SETTINGS")" >> "$GITHUB_ENV"
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
@@ -20,10 +29,9 @@ jobs:
         with:
           gradle-version: '8.9'
       - name: Build APK
-        working-directory: src/EriumOS_Universal_v1163_Localhost/android
-        run: gradle --no-daemon :app:assembleDebug
+        run: gradle --no-daemon -p "$DIR" assembleDebug
       - uses: actions/upload-artifact@v6
         with:
           name: EriumOS-APK
-          path: src/EriumOS_Universal_v1163_Localhost/android/app/build/outputs/apk/debug/app-debug.apk
+          path: ${{ env.DIR }}/**/outputs/apk/debug/*.apk
           if-no-files-found: error
