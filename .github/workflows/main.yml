@@ -10,16 +10,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-        with:
-          fetch-depth: 0
-          filter: blob:none
-      - name: Unzip newest ZIP and find project
+      - name: Unzip project
         run: |
-          ZIP=$(git -c core.quotePath=false log --no-renames --diff-filter=AM --name-only --pretty=format: -- '*.zip' | while IFS= read -r f; do if [ -f "$f" ]; then echo "$f"; break; fi; done)
-          echo "ZIP: $ZIP"
-          unzip -q "$ZIP" -d src
-          SETTINGS=$(find src -name 'settings.gradle*' -not -path '*/__MACOSX/*' | head -n 1)
-          if [ -z "$SETTINGS" ]; then echo "settings.gradle not found"; find src -maxdepth 3; exit 1; fi
+          unzip -q "iOS5_Android_Launcher_Project(1).zip" -d src
+          SETTINGS=$(find src -name 'settings.gradle*' | head -n 1)
           echo "DIR=$(dirname "$SETTINGS")" >> "$GITHUB_ENV"
       - uses: actions/setup-java@v5
         with:
