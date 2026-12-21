@@ -1,106 +1,29 @@
-
-name: Build Android Launcher APK
+name: Build APK from ZIP
 
 on:
   workflow_dispatch:
   push:
-
-permissions:
-  contents: read
+    branches: [main]
 
 jobs:
   build:
     runs-on: ubuntu-latest
-
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Find and extract Android project
-        shell: bash
-        run: |
-          set -e
-          mkdir -p extracted
-
-          ZIP_FILE=$(find . -type f -iname 'iOS5_Android_Launcher_Project*.zip' -print -quit)
-
-          if [ -z "$ZIP_FILE" ]; then
-            ZIP_FILE=$(find . -type f -iname '*.zip' -print -quit)
-          fi
-
-          if [ -n "$ZIP_FILE" ]; then
-            echo "Extracting: $ZIP_FILE"
-            unzip -oq "$ZIP_FILE" -d extracted
-          else
-            mkdir -p extracted/repository
-            for item in app gradle gradlew build.gradle build.gradle.kts settings.gradle settings.gradle.kts gradle.properties; do
-              if [ -e "$item" ]; then
-                cp -R "$item" extracted/repository/
-              fi
-            done
-          fi
-
-          SETTINGS_FILE=$(find extracted -type f \( -name settings.gradle -o -name settings.gradle.kts \) -print -quit)
-
-          if [ -z "$SETTINGS_FILE" ]; then
-            echo "ERROR: Android project not found"
-            find extracted -maxdepth 5 -type f
-            exit 1
-          fi
-
-          PROJECT_DIR=$(dirname "$SETTINGS_FILE")
-          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
-
-          echo "Android project: $PROJECT_DIR"
-
-      - name: Set up Java
-        uses: actions/setup-java@v4
+      - uses: actions/checkout@v5
+      - name: Unzip project
+        run: unzip -q "iOS5_Android_Launcher_Project(1).zip" -d src
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
-
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
-        with:
-          packages: ''
-
-      - name: Accept Android SDK licenses
-        shell: bash
-        run: |
-          yes | sdkmanager --licenses || true
-
-      - name: Install Android SDK packages
-        shell: bash
-        run: |
-          sdkmanager \
-            "platform-tools" \
-            "platforms;android-35" \
-            "build-tools;35.0.0"
-
-      - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v5
         with:
           gradle-version: '8.9'
-
-      - name: Build Android APK
-        shell: bash
-        run: |
-          set -e
-          cd "$PROJECT_DIR"
-
-          if [ -f "./gradlew" ]; then
-            chmod +x ./gradlew
-            ./gradlew --no-daemon assembleDebug
-          else
-            gradle --no-daemon assembleDebug
-          fi
-
-      - name: Upload APK
-        uses: actions/upload-artifact@v4
+      - name: Build APK
+        working-directory: src/EriumOS_Universal_v1163_Localhost/android
+        run: gradle --no-daemon :app:assembleDebug
+      - uses: actions/upload-artifact@v6
         with:
-          name: iOS5-Launcher-APK
-          path: |
-            ${{ env.PROJECT_DIR }}/**/build/outputs/apk/debug/*.apk
+          name: EriumOS-APK
+          path: src/EriumOS_Universal_v1163_Localhost/android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
-          retention-days: 7
-          
