@@ -10,20 +10,153 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
+
       - name: Unzip project
         run: |
           unzip -q "iOS5_Android_Launcher_Project(1).zip" -d src
           SETTINGS=$(find src -name 'settings.gradle*' | head -n 1)
-          echo "DIR=$(dirname "$SETTINGS")" >> "$GITHUB_ENV"
+          if [ -n "$SETTINGS" ]; then
+            echo "DIR=$(dirname "$SETTINGS")" >> "$GITHUB_ENV"
+          else
+            echo "DIR=android" >> "$GITHUB_ENV"
+            echo "WRAP=1" >> "$GITHUB_ENV"
+          fi
+
+      - name: Create Android wrapper for web files
+        if: env.WRAP == '1'
+        run: |
+          WEB=$(dirname "$(find src -name index.html -printf '%d %p\n' | sort -n | head -n 1 | cut -d' ' -f2-)")
+          APP=android/app/src/main
+          mkdir -p $APP/assets $APP/java/com/eriumdata/launcher
+          cp -r "$WEB"/. $APP/assets/
+
+          cat > android/settings.gradle <<'EOF'
+          pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
+          dependencyResolutionManagement { repositories { google(); mavenCentral() } }
+          rootProject.name = "EriumOS"
+          include ":app"
+          EOF
+
+          cat > android/app/build.gradle <<'EOF'
+          plugins { id "com.android.application" version "8.7.3" }
+          android {
+              namespace "com.eriumdata.launcher"
+              compileSdk 35
+              defaultConfig {
+                  applicationId "com.eriumdata.launcher"
+                  minSdk 24
+                  targetSdk 34
+                  versionCode 1
+                  versionName "1.0"
+              }
+          }
+          EOF
+
+          cat > $APP/AndroidManifest.xml <<'EOF'
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+              <uses-permission android:name="android.permission.INTERNET"/>
+              <application android:label="EriumOS"
+                  android:theme="@android:style/Theme.DeviceDefault.NoActionBar.Fullscreen">
+                  <activity android:name=".MainActivity" android:exported="true"
+                      android:launchMode="singleTask"
+                      android:configChanges="orientation|screenSize|keyboardHidden">
+                      <intent-filter>
+                          <action android:name="android.intent.action.MAIN"/>
+                          <category android:name="android.intent.category.LAUNCHER"/>
+                      </intent-filter>
+                      <intent-filter>
+                          <action android:name="android.intent.action.MAIN"/>
+                          <category android:name="android.intent.category.HOME"/>
+                          <category android:name="android.intent.category.DEFAULT"/>
+                      </intent-filter>
+                  </activity>
+              </application>
+          </manifest>
+          EOF
+
+          cat > $APP/java/com/eriumdata/launcher/MainActivity.java <<'EOF'
+          package com.eriumdata.launcher;
+
+          import android.app.Activity;
+          import android.content.Intent;
+          import android.net.Uri;
+          import android.os.Bundle;
+          import android.webkit.*;
+          import java.io.IOException;
+
+          public class MainActivity extends Activity {
+              private static final String HOST = "appassets.androidplatform.net";
+              private ValueCallback<Uri[]> files;
+
+              @Override
+              protected void onCreate(Bundle state) {
+                  super.onCreate(state);
+                  WebView web = new WebView(this);
+                  WebSettings s = web.getSettings();
+                  s.setJavaScriptEnabled(true);
+                  s.setDomStorageEnabled(true);
+                  s.setMediaPlaybackRequiresUserGesture(false);
+                  web.setWebViewClient(new WebViewClient() {
+                      @Override
+                      public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) {
+                          Uri u = r.getUrl();
+                          if (!HOST.equals(u.getHost())) return null;
+                          String path = u.getPath().substring(1);
+                          if (path.isEmpty() || path.endsWith("/")) path += "index.html";
+                          String ext = path.substring(path.lastIndexOf('.') + 1).toLowerCase();
+                          String type = MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext);
+                          if (ext.equals("js") || ext.equals("mjs")) type = "text/javascript";
+                          if (type == null) type = "application/octet-stream";
+                          try {
+                              return new WebResourceResponse(type, null, getAssets().open(path));
+                          } catch (IOException e) {
+                              return null;
+                          }
+                      }
+                  });
+                  web.setWebChromeClient(new WebChromeClient() {
+                      @Override
+                      public boolean onShowFileChooser(WebView v, ValueCallback<Uri[]> cb, FileChooserParams p) {
+                          if (files != null) files.onReceiveValue(null);
+                          files = cb;
+                          try {
+                              startActivityForResult(p.createIntent(), 1);
+                          } catch (Exception e) {
+                              files = null;
+                              return false;
+                          }
+                          return true;
+                      }
+                  });
+                  setContentView(web);
+                  web.loadUrl("https://" + HOST + "/index.html");
+              }
+
+              @Override
+              protected void onActivityResult(int req, int res, Intent data) {
+                  if (req == 1 && files != null) {
+                      files.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(res, data));
+                      files = null;
+                  }
+              }
+
+              @Override
+              public void onBackPressed() { }
+          }
+          EOF
+
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
+
       - uses: gradle/actions/setup-gradle@v5
         with:
           gradle-version: '8.9'
+
       - name: Build APK
         run: gradle --no-daemon -p "$DIR" assembleDebug
+
       - uses: actions/upload-artifact@v6
         with:
           name: EriumOS-APK
